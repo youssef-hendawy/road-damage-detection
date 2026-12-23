@@ -1,0 +1,34 @@
+Road Damage Detection System - how to run the demo
+==================================================
+
+1. Install Python 3.11 or newer (python.org). Tick "Add python to PATH".
+
+2. Open a terminal (PowerShell) in this folder, then:
+
+   pip install -r deploy/requirements.txt
+
+   (Only needed once. Takes a few minutes.)
+
+3. Start the service:
+
+   cd deploy
+   python -m uvicorn app:app --port 8000
+
+   Wait for "Application startup complete".
+   (On Windows you can also double-click RUN_DEMO.bat.)
+
+4. Open http://127.0.0.1:8000 in Chrome and upload a photo from demo_photos.
+   The correct answers are in demo_photos/answers.
+   The first photo is slow (the model loads); the next ones are fast.
+
+5. To stop: press Ctrl+C in the terminal.
+
+What is NOT in this zip
+-----------------------
+- dataset images (about 3 GB). Only needed to train again.
+  Download RDD2022 and run prepare_dataset.py (see README.md, section 5).
+- mlruns/ and experiment weights (copies; all numbers are in mlflow.db
+  and experiments/results.json).
+- robustness/data (altered test images; robustness_test.py makes them again).
+
+Main documents: Road_Damage_Detection_Report.pdf, README.md

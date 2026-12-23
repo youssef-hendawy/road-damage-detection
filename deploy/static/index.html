@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<link rel="icon" href="data:,">
+<title>Road Damage Detection</title>
+<style>
+  :root { color-scheme:only dark; --bg:#0B0D10; --line:#252A30; --text:#F1F4F2; --muted:#A7B0B8; --ok:#D7FF3E; --warn:#FF9D5C; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:'Segoe UI',Arial,sans-serif; }
+  main { min-height:100vh; display:grid; grid-template-columns:420px minmax(0,1fr); }
+  .panel { padding:28px 40px 20px; display:flex; flex-direction:column; gap:26px; height:100vh; overflow-y:auto; }
+  h1 { margin:0; font-size:18px; font-weight:600; }
+  .result { display:flex; flex-direction:column; gap:20px; }
+  .count { display:flex; align-items:flex-end; gap:22px; }
+  #number { font-size:140px; line-height:.8; font-weight:700; letter-spacing:-6px; color:var(--ok); }
+  #number.warn { color:var(--warn); }
+  #headline { font-size:22px; line-height:1.3; font-weight:600; }
+  #msg { margin:0; font-size:15px; line-height:1.55; color:var(--muted); }
+  #msg.warn, #msg.error { color:var(--warn); }
+  #list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:20px; }
+  #list .top { display:flex; justify-content:space-between; gap:12px; font-size:16px; margin-bottom:9px; }
+  #list .track { height:8px; border-radius:4px; background:var(--line); }
+  #list .fill { height:8px; border-radius:4px; background:var(--ok); }
+  #list .warn .fill { background:var(--warn); }
+  #list .warn .pct { color:var(--warn); }
+  .controls { margin-top:auto; display:flex; flex-direction:column; gap:18px; }
+  .controls label.range { display:flex; flex-direction:column; gap:10px; font-size:14px; color:var(--muted); }
+  input[type=range] { width:100%; accent-color:var(--ok); }
+  #pick { height:58px; border:0; border-radius:29px; background:var(--ok); color:var(--bg); font:700 17px 'Segoe UI',Arial,sans-serif; cursor:pointer; }
+  #pick:disabled { opacity:.55; cursor:default; }
+  .small { margin:0; font-size:13px; line-height:1.55; color:var(--muted); }
+  .small a { color:var(--ok); }
+  :focus-visible { outline:3px solid #fff; outline-offset:3px; }
+  .stage { position:relative; height:100vh; display:flex; align-items:center; justify-content:center; background:#14181D; overflow:hidden; }
+  .stage.drag { background:#232B1B; }
+  #drop { border:0; background:none; color:var(--text); font:inherit; cursor:pointer; text-align:center; padding:60px; display:flex; flex-direction:column; align-items:center; gap:18px; }
+  #drop b { font-size:30px; }
+  #drop span { font-size:16px; color:var(--muted); }
+  #photo { position:relative; }
+  #photo img { display:block; width:100%; height:100%; }
+  .box { position:absolute; border:4px solid var(--ok); }
+  .box.warn { border:4px dashed var(--warn); }
+  .box span { position:absolute; white-space:nowrap; background:var(--ok); color:var(--bg); font-size:15px; font-weight:700; padding:4px 10px; }
+  .box.warn span { background:var(--warn); }
+  #busy { position:absolute; left:0; right:0; bottom:0; padding:18px; text-align:center; background:rgba(11,13,16,.88); font-weight:600; }
+  [hidden] { display:none !important; }
+  @media (max-width:900px) {
+    main { grid-template-columns:1fr; }
+    .stage { order:-1; height:62vh; }
+    .panel { height:auto; padding:28px 22px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <h1>Road Damage Detection</h1>
+    <div class="result" aria-live="polite">
+      <div class="count" id="count" hidden><span id="number"></span><span id="headline"></span></div>
+      <p id="msg">Upload a road photo to look for cracks and potholes. Sharp daylight photos of the road surface work best.</p>
+    </div>
+    <ul id="list"></ul>
+    <div class="controls">
+      <label class="range"><span>Minimum confidence: <span id="confVal">25%</span></span>
+        <input type="range" id="conf" min="0.15" max="0.9" step="0.05" value="0.25">
+      </label>
+      <button id="pick">Upload a photo</button>
+      <input type="file" id="file" accept="image/jpeg,image/png" hidden>
+      <p class="small">Decision support only. A qualified inspector must check the result before any repair decision.</p>
+      <p class="small"><a href="/docs" target="_blank">API</a> &nbsp; <a href="/stats" target="_blank">Monitoring</a> <span id="time"></span></p>
+    </div>
+  </section>
+  <section class="stage" id="stage">
+    <button id="drop"><b>Drop a road photo here</b><span>or click to choose a JPG or PNG, up to 10 MB</span></button>
+    <div id="photo" hidden><img id="img" alt="Uploaded road photo"><div id="boxes"></div></div>
+    <div id="busy" hidden>Checking the road...</div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let current = null, busy = false;
+
+const nice = name => { const t = name.replaceAll("_", " "); return t[0].toUpperCase() + t.slice(1); };
+const pct = v => Math.round(v * 100) + "%";
+const plural = (n, word) => `${word}${n === 1 ? "" : "s"}`;
+
+function fit() {  // largest size that shows the whole photo
+  const im = $("img"), s = $("stage");
+  if (!im.naturalWidth) return;
+  const k = Math.min(s.clientWidth / im.naturalWidth, s.clientHeight / im.naturalHeight);
+  $("photo").style.width = im.naturalWidth * k + "px";
+  $("photo").style.height = im.naturalHeight * k + "px";
+}
+addEventListener("resize", fit);
+
+function open(file) {
+  if (!file || busy) return;
+  current = file;
+  URL.revokeObjectURL($("img").src);
+  $("img").onload = () => { $("photo").hidden = false; $("drop").hidden = true; fit(); };
+  $("img").onerror = () => { $("photo").hidden = true; $("drop").hidden = false; };
+  $("img").src = URL.createObjectURL(file);
+  detect();
+}
+
+async function detect() {
+  if (!current || busy) return;
+  busy = true;
+  $("busy").hidden = false;
+  $("pick").disabled = $("conf").disabled = true;
+  $("boxes").replaceChildren();
+  $("list").replaceChildren();
+  $("count").hidden = true;
+  $("msg").className = $("msg").textContent = $("time").textContent = "";
+  const form = new FormData();
+  form.append("file", current);
+  try {
+    const res = await fetch(`/predict?conf=${$("conf").value}&scan=true`, { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The service could not read this photo.");
+    show(data);
+  } catch (e) {
+    $("msg").className = "error";
+    $("msg").textContent = e instanceof TypeError ? "Cannot reach the service. Is the terminal still running?" : e.message;
+  } finally {
+    busy = false;
+    $("busy").hidden = true;
+    $("pick").disabled = $("conf").disabled = false;
+    $("pick").textContent = "Upload a new photo";
+  }
+}
+
+function show(data) {
+  const sure = data.detections, maybe = data.possible, W = data.image.width, H = data.image.height;
+  const all = sure.map(d => ({ ...d, warn: d.confidence < data.review_threshold, note: d.confidence < data.review_threshold ? ", needs review" : "" }))
+    .concat(maybe.map(d => ({ ...d, warn: true, note: ", not sure" })));
+  all.forEach(d => {
+    const [x1, y1, x2, y2] = d.box, box = document.createElement("div"), tag = document.createElement("span");
+    box.className = d.warn ? "box warn" : "box";
+    box.style.cssText = `left:${x1 / W * 100}%;top:${y1 / H * 100}%;width:${(x2 - x1) / W * 100}%;height:${(y2 - y1) / H * 100}%`;
+    tag.textContent = `${nice(d.name)} ${pct(d.confidence)}`;
+    tag.style[y1 / H < 0.07 ? "top" : "bottom"] = y1 / H < 0.07 ? "0" : "100%";
+    tag.style[x1 / W > 0.6 ? "right" : "left"] = "-4px";
+    box.append(tag);
+    $("boxes").append(box);
+
+    const li = document.createElement("li"), top = document.createElement("div"), name = document.createElement("span"),
+      value = document.createElement("span"), track = document.createElement("div"), fill = document.createElement("div");
+    li.className = d.warn ? "warn" : "";
+    top.className = "top"; value.className = "pct"; track.className = "track"; fill.className = "fill";
+    name.textContent = nice(d.name);
+    value.textContent = pct(d.confidence) + d.note;
+    fill.style.width = pct(d.confidence);
+    top.append(name, value); track.append(fill); li.append(top, track);
+    $("list").append(li);
+  });
+
+  const n = sure.length || maybe.length, low = !sure.length;
+  $("count").hidden = false;
+  $("number").textContent = n;
+  $("number").className = low ? "warn" : "";
+  $("headline").textContent = sure.length ? `${plural(n, "defect")} found` : maybe.length ? `possible ${plural(n, "defect")}` : "defects found";
+  $("msg").className = data.needs_review ? "warn" : "";
+  $("msg").textContent =
+    !all.length ? "Nothing found. This does not prove the road is fine, so the photo was sent for manual review."
+    : !sure.length ? "The model is not sure. Check the dashed boxes by eye."
+    : data.needs_review ? "Dashed boxes are less certain. Check them by eye."
+    : "All detections are above the review threshold.";
+  $("time").textContent = `  ${Math.round(data.latency_ms)} ms`;
+}
+
+$("pick").onclick = $("drop").onclick = () => $("file").click();
+$("file").onchange = () => { open($("file").files[0]); $("file").value = ""; };
+$("conf").oninput = () => { $("confVal").textContent = pct($("conf").value); };
+$("conf").onchange = detect;
+["dragover", "dragleave", "drop"].forEach(t => $("stage").addEventListener(t, e => {
+  e.preventDefault();
+  $("stage").classList.toggle("drag", t === "dragover");
+  if (t === "drop") open(e.dataTransfer.files[0]);
+}));
+</script>
+</body>
+</html>

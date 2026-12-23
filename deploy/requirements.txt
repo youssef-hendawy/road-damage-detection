@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+ultralytics
+pillow
+onnx
+onnxruntime
+matplotlib
+requests
+mlflow

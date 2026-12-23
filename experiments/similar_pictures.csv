@@ -1,0 +1,12 @@
+split,image,closest_train_image,hash_bits_different
+val,China_MotorBike_000219.jpg,China_MotorBike_000867.jpg,6
+val,China_MotorBike_000222.jpg,China_MotorBike_000387.jpg,10
+val,China_MotorBike_001241.jpg,China_MotorBike_001317.jpg,11
+val,China_MotorBike_001252.jpg,China_MotorBike_001323.jpg,11
+val,India_005874.jpg,India_008124.jpg,10
+val,Japan_001370.jpg,Japan_010987.jpg,9
+val,Japan_003130.jpg,Japan_004433.jpg,5
+val,Japan_004617.jpg,Japan_006705.jpg,11
+val,Japan_011430.jpg,Japan_005919.jpg,8
+test,Japan_002533.jpg,Japan_001990.jpg,11
+test,Japan_010787.jpg,Japan_010987.jpg,9

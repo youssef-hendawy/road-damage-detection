@@ -1,0 +1,19 @@
+# Large data: download RDD2022 and rebuild with prepare_dataset.py (see README section 5)
+dataset/images/
+dataset/labels/
+
+# Duplicate model copies and experiment weights (results are in mlflow.db and experiments/)
+mlruns/
+experiments/runs/*/weights/
+experiments/mlflow_backup.db
+yolov8n.pt
+
+# Old versions, caches, local logs and personal files
+_originals/
+__pycache__/
+*.pyc
+photos_alex/
+deploy/review_queue/
+deploy/logs/
+START_HERE.md
+*.bat
